@@ -1,0 +1,153 @@
+{% extends 'base.html' %}
+{% block title %}예약하기 - 교육장{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <h5 class="page-title"><i class="bi bi-plus-circle me-2 text-primary"></i>교육장 예약</h5>
+
+        <!-- 예약 유형 탭 -->
+        <div class="d-flex mb-3 gap-2">
+            <a href="{{ url_for('reserve') }}"
+               class="btn btn-primary flex-fill py-2 fw-semibold">
+                <i class="bi bi-calendar-plus me-2"></i>단건 예약
+            </a>
+            <a href="{{ url_for('batch_reserve') }}"
+               class="btn btn-outline-primary flex-fill py-2 fw-semibold">
+                <i class="bi bi-calendar-range me-2"></i>일괄 예약
+            </a>
+        </div>
+
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="POST" id="reserveForm">
+
+                    <!-- 교육장 선택 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-building me-1 text-primary"></i>교육장 선택
+                            <span class="text-danger">*</span>
+                        </label>
+                        <select name="room_id" class="form-select" id="roomSelect" required onchange="onRoomChange()">
+                            <option value="">-- 교육장을 선택하세요 --</option>
+                            {% for room in rooms %}
+                            <option value="{{ room.id }}"
+                                    data-cap="{{ room.capacity }}"
+                                    data-desc="{{ room.description }}">
+                                {{ room.name }} &nbsp;(수용 {{ room.capacity }}명)
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <div id="roomInfo" class="mt-2 p-2 rounded small bg-light text-secondary d-none">
+                            <i class="bi bi-info-circle me-1"></i><span id="roomDesc"></span>
+                        </div>
+                    </div>
+
+                    <!-- 교육/행사명 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-pencil me-1 text-primary"></i>교육/행사명
+                            <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" name="title" class="form-control"
+                               placeholder="예) 신입사원 교육, 부서 워크숍" required maxlength="100">
+                    </div>
+
+                    <!-- 날짜 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-calendar-date me-1 text-primary"></i>날짜
+                            <span class="text-danger">*</span>
+                        </label>
+                        <input type="date" name="date" id="datePicker" class="form-control"
+                               min="{{ today }}" value="{{ today }}" required>
+                    </div>
+
+                    <!-- 시간 -->
+                    <div class="row mb-4 g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-clock me-1 text-primary"></i>시작 시간
+                                <span class="text-danger">*</span>
+                            </label>
+                            <select name="start_hour" id="startHour" class="form-select" required
+                                    onchange="onStartChange()">
+                                <option value="">선택</option>
+                                {% for h in hours %}
+                                <option value="{{ h }}">{{ h }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-clock-history me-1 text-primary"></i>종료 시간
+                                <span class="text-danger">*</span>
+                            </label>
+                            <select name="end_hour" id="endHour" class="form-select" required>
+                                <option value="">선택</option>
+                                {% for h in hours %}
+                                <option value="{{ h }}">{{ h }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 비고 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-chat-text me-1 text-primary"></i>비고
+                            <span class="text-muted small fw-normal">(선택)</span>
+                        </label>
+                        <textarea name="note" class="form-control" rows="2"
+                                  placeholder="참석 인원, 필요 장비 등 추가 사항을 입력하세요"></textarea>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-fill py-2 fw-semibold">
+                            <i class="bi bi-check-circle me-2"></i>예약 확정
+                        </button>
+                        <a href="{{ url_for('calendar_view') }}" class="btn btn-outline-secondary flex-fill py-2">
+                            취소
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function onRoomChange() {
+    const sel = document.getElementById('roomSelect');
+    const opt = sel.options[sel.selectedIndex];
+    const info = document.getElementById('roomInfo');
+    if (opt.value) {
+        document.getElementById('roomDesc').textContent =
+            `수용 인원: ${opt.dataset.cap}명 | ${opt.dataset.desc || '설명 없음'}`;
+        info.classList.remove('d-none');
+    } else {
+        info.classList.add('d-none');
+    }
+}
+
+function onStartChange() {
+    const start = document.getElementById('startHour').value;
+    const endSel = document.getElementById('endHour');
+    const prev = endSel.value;
+    Array.from(endSel.options).forEach(o => {
+        if (!o.value) return;
+        const disable = o.value <= start;
+        o.disabled = disable;
+        o.style.color = disable ? '#ccc' : '';
+    });
+    if (prev && prev <= start) endSel.value = '';
+}
+
+document.getElementById('reserveForm').addEventListener('submit', function(e) {
+    const start = document.getElementById('startHour').value;
+    const end = document.getElementById('endHour').value;
+    if (!start || !end) { e.preventDefault(); alert('시작/종료 시간을 선택해주세요.'); return; }
+    if (start >= end) { e.preventDefault(); alert('종료 시간은 시작 시간보다 늦어야 합니다.'); }
+});
+</script>
+{% endblock %}

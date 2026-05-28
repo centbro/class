@@ -1,0 +1,221 @@
+{% extends 'base.html' %}
+{% block title %}일괄 예약 등록 - 교육장{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-7">
+        <h5 class="page-title">
+            <i class="bi bi-plus-circle me-2 text-primary"></i>교육장 예약
+        </h5>
+
+        <!-- 예약 유형 탭 -->
+        <div class="d-flex mb-3 gap-2">
+            <a href="{{ url_for('reserve') }}"
+               class="btn btn-outline-primary flex-fill py-2 fw-semibold">
+                <i class="bi bi-calendar-plus me-2"></i>단건 예약
+            </a>
+            <a href="{{ url_for('batch_reserve') }}"
+               class="btn btn-primary flex-fill py-2 fw-semibold">
+                <i class="bi bi-calendar-range me-2"></i>일괄 예약
+            </a>
+        </div>
+
+        <p class="text-muted small mb-3">기간과 요일을 선택하면 해당하는 날짜에 일괄 등록됩니다. 이미 예약된 날짜는 자동으로 건너뜁니다.</p>
+        <div class="card">
+            <div class="card-body p-4">
+                <form method="POST" id="batchForm">
+
+                    <!-- 교육장 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-building me-1 text-primary"></i>교육장 <span class="text-danger">*</span>
+                        </label>
+                        <select name="room_id" class="form-select" required onchange="updatePreview()">
+                            <option value="">-- 선택 --</option>
+                            {% for room in rooms %}
+                            <option value="{{ room.id }}">{{ room.name }} ({{ room.capacity }}명)</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- 교육명 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-pencil me-1 text-primary"></i>교육/행사명 <span class="text-danger">*</span>
+                        </label>
+                        <input type="text" name="title" class="form-control"
+                               placeholder="예) 직무교육, 월례 회의" required maxlength="100">
+                    </div>
+
+                    <!-- 기간 -->
+                    <div class="row mb-3 g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-calendar-range me-1 text-primary"></i>시작일 <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="date_from" id="dateFrom" class="form-control"
+                                   min="{{ today }}" value="{{ today }}" required onchange="updatePreview()">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-calendar-range me-1 text-primary"></i>종료일 <span class="text-danger">*</span>
+                            </label>
+                            <input type="date" name="date_to" id="dateTo" class="form-control"
+                                   min="{{ today }}" value="{{ today }}" required onchange="updatePreview()">
+                        </div>
+                    </div>
+
+                    <!-- 요일 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-calendar-week me-1 text-primary"></i>요일 <span class="text-danger">*</span>
+                        </label>
+                        <div class="d-flex gap-2 flex-wrap">
+                            {% set days = [('월','0'),('화','1'),('수','2'),('목','3'),('금','4'),('토','5'),('일','6')] %}
+                            {% for label, val in days %}
+                            <div class="form-check form-check-inline m-0">
+                                <input class="form-check-input d-none" type="checkbox"
+                                       name="weekdays" value="{{ val }}" id="day{{ val }}"
+                                       onchange="updatePreview()">
+                                <label class="btn btn-sm btn-outline-secondary day-btn" for="day{{ val }}">
+                                    {{ label }}
+                                </label>
+                            </div>
+                            {% endfor %}
+                            <button type="button" class="btn btn-sm btn-light border ms-2"
+                                    onclick="selectWeekdays([0,1,2,3,4])">평일</button>
+                            <button type="button" class="btn btn-sm btn-light border"
+                                    onclick="selectWeekdays([5,6])">주말</button>
+                            <button type="button" class="btn btn-sm btn-light border"
+                                    onclick="selectWeekdays([0,1,2,3,4,5,6])">전체</button>
+                        </div>
+                    </div>
+
+                    <!-- 시간 -->
+                    <div class="row mb-4 g-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-clock me-1 text-primary"></i>시작 시간 <span class="text-danger">*</span>
+                            </label>
+                            <select name="start_hour" id="startHour" class="form-select" required
+                                    onchange="onStartChange()">
+                                <option value="">선택</option>
+                                {% for h in hours %}
+                                <option value="{{ h }}">{{ h }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">
+                                <i class="bi bi-clock-history me-1 text-primary"></i>종료 시간 <span class="text-danger">*</span>
+                            </label>
+                            <select name="end_hour" id="endHour" class="form-select" required>
+                                <option value="">선택</option>
+                                {% for h in hours %}
+                                <option value="{{ h }}">{{ h }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 비고 -->
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">
+                            <i class="bi bi-chat-text me-1 text-primary"></i>비고
+                            <span class="text-muted small fw-normal">(선택)</span>
+                        </label>
+                        <textarea name="note" class="form-control" rows="2"
+                                  placeholder="공통으로 적용할 내용을 입력하세요"></textarea>
+                    </div>
+
+                    <!-- 날짜 미리보기 -->
+                    <div id="previewBox" class="mb-4 p-3 bg-light rounded d-none">
+                        <div class="small fw-semibold text-muted mb-2">
+                            <i class="bi bi-eye me-1"></i>등록 예정 날짜
+                            <span id="previewCount" class="badge bg-primary ms-1"></span>
+                        </div>
+                        <div id="previewDates" class="d-flex flex-wrap gap-1"></div>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary flex-fill py-2 fw-semibold">
+                            <i class="bi bi-check-circle me-2"></i>일괄 등록
+                        </button>
+                        <a href="{{ url_for('admin') }}" class="btn btn-outline-secondary flex-fill py-2">
+                            취소
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<style>
+    .day-btn { min-width: 38px; }
+    input[type=checkbox]:checked + .day-btn {
+        background: #2563eb; color: #fff; border-color: #2563eb;
+    }
+</style>
+<script>
+function selectWeekdays(days) {
+    document.querySelectorAll('input[name="weekdays"]').forEach(cb => {
+        cb.checked = days.includes(parseInt(cb.value));
+    });
+    updatePreview();
+}
+
+function onStartChange() {
+    const start = document.getElementById('startHour').value;
+    const endSel = document.getElementById('endHour');
+    Array.from(endSel.options).forEach(o => {
+        if (!o.value) return;
+        o.disabled = o.value <= start;
+        o.style.color = o.value <= start ? '#ccc' : '';
+    });
+    if (endSel.value && endSel.value <= start) endSel.value = '';
+}
+
+function updatePreview() {
+    const from = document.getElementById('dateFrom').value;
+    const to = document.getElementById('dateTo').value;
+    const checked = [...document.querySelectorAll('input[name="weekdays"]:checked')]
+                        .map(c => parseInt(c.value));
+
+    const box = document.getElementById('previewBox');
+    const datesDiv = document.getElementById('previewDates');
+    const countBadge = document.getElementById('previewCount');
+
+    if (!from || !to || checked.length === 0 || from > to) {
+        box.classList.add('d-none');
+        return;
+    }
+
+    const dates = [];
+    let cur = new Date(from + 'T00:00:00');
+    const end = new Date(to + 'T00:00:00');
+    while (cur <= end) {
+        if (checked.includes(cur.getDay() === 0 ? 6 : cur.getDay() - 1)) {
+            dates.push(new Date(cur));
+        }
+        cur.setDate(cur.getDate() + 1);
+    }
+
+    if (dates.length === 0) { box.classList.add('d-none'); return; }
+
+    datesDiv.innerHTML = dates.map(d =>
+        `<span class="badge bg-white border text-dark" style="font-size:.8rem">
+            ${d.getMonth()+1}/${d.getDate()}(${['월','화','수','목','금','토','일'][d.getDay()===0?6:d.getDay()-1]})
+        </span>`
+    ).join('');
+    countBadge.textContent = dates.length + '건';
+    box.classList.remove('d-none');
+}
+
+document.getElementById('batchForm').addEventListener('submit', function(e) {
+    const start = document.getElementById('startHour').value;
+    const end = document.getElementById('endHour').value;
+    if (start >= end) { e.preventDefault(); alert('종료 시간은 시작 시간보다 늦어야 합니다.'); }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,219 @@
+{% extends 'base.html' %}
+{% block title %}관리자 - 교육장 예약{% endblock %}
+{% block content %}
+<h5 class="page-title"><i class="bi bi-gear me-2 text-primary"></i>관리자 페이지</h5>
+
+<!-- 통계 카드 -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-4">
+        <div class="card">
+            <div class="card-body text-center py-3">
+                <div class="fs-2 fw-bold text-primary">{{ stats.total or 0 }}</div>
+                <div class="small text-muted mt-1"><i class="bi bi-calendar3 me-1"></i>전체 예약</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card">
+            <div class="card-body text-center py-3">
+                <div class="fs-2 fw-bold text-success">{{ stats.upcoming or 0 }}</div>
+                <div class="small text-muted mt-1"><i class="bi bi-calendar-check me-1"></i>예정된 예약</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card">
+            <div class="card-body text-center py-3">
+                <div class="fs-2 fw-bold text-danger">{{ stats.cancelled or 0 }}</div>
+                <div class="small text-muted mt-1"><i class="bi bi-x-circle me-1"></i>취소된 예약</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- 교육장 관리 -->
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <strong><i class="bi bi-building me-2 text-primary"></i>교육장 관리</strong>
+            </div>
+            <div class="card-body">
+                <!-- 교육장 추가 폼 -->
+                <form method="POST" action="{{ url_for('add_room') }}" class="mb-4 p-3 bg-light rounded">
+                    <div class="small fw-semibold text-muted mb-2">
+                        <i class="bi bi-plus-circle me-1"></i>새 교육장 추가
+                    </div>
+                    <div class="mb-2">
+                        <input type="text" name="name" class="form-control form-control-sm"
+                               placeholder="교육장 이름 *" required>
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-5">
+                            <input type="number" name="capacity" class="form-control form-control-sm"
+                                   placeholder="수용인원" min="1">
+                        </div>
+                        <div class="col-7">
+                            <input type="text" name="description" class="form-control form-control-sm"
+                                   placeholder="설명 (구비 장비 등)">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success btn-sm w-100">
+                        <i class="bi bi-plus me-1"></i>추가
+                    </button>
+                </form>
+
+                <!-- 교육장 목록 -->
+                <div class="list-group list-group-flush">
+                    {% set colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'] %}
+                    {% for room in rooms %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center px-0 py-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <span style="width:10px;height:10px;border-radius:50%;background:{{ colors[(loop.index0) % colors|length] }};display:inline-block;flex-shrink:0"></span>
+                            <div>
+                                <div class="fw-semibold small {{ 'text-muted text-decoration-line-through' if not room.active }}">
+                                    {{ room.name }}
+                                    {% if not room.active %}
+                                    <span class="badge bg-secondary ms-1" style="font-size:.65rem">비활성</span>
+                                    {% endif %}
+                                </div>
+                                <div class="text-muted" style="font-size:.75rem">
+                                    {{ room.capacity }}명 | {{ room.description or '설명 없음' }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-1 flex-shrink-0">
+                            <button class="btn btn-sm btn-outline-primary"
+                                    onclick="openEdit({{ room.id }}, '{{ room.name }}', {{ room.capacity }}, '{{ room.description or '' }}')">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <a href="{{ url_for('toggle_room', rid=room.id) }}"
+                               class="btn btn-sm {{ 'btn-outline-warning' if room.active else 'btn-outline-success' }}">
+                                <i class="bi bi-{{ 'toggle-on' if room.active else 'toggle-off' }} me-1"></i>
+                                {{ '비활성화' if room.active else '활성화' }}
+                            </a>
+                            <form method="POST" action="{{ url_for('delete_room', rid=room.id) }}"
+                                  onsubmit="return confirm('교육장 &quot;{{ room.name }}&quot;을(를) 삭제하시겠습니까?\n\n※ 과거 예약 내역도 함께 삭제됩니다.')">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 사용자 관리 -->
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong><i class="bi bi-people me-2 text-primary"></i>사용자 관리 / 권한 설정</strong>
+                <span class="badge bg-secondary rounded-pill">{{ users|length }}명</span>
+            </div>
+            <div class="card-body p-0">
+                <div class="list-group list-group-flush">
+                    {% for user in users %}
+                    <div class="list-group-item d-flex justify-content-between align-items-center px-3 py-2">
+                        <div>
+                            <div class="fw-semibold small">
+                                {{ user.name }}
+                                {% if user.role == 'admin' %}
+                                <span class="badge bg-warning text-dark ms-1" style="font-size:.65rem">관리자</span>
+                                {% endif %}
+                                {% if user.id == session.user_id %}
+                                <span class="badge bg-primary ms-1" style="font-size:.65rem">본인</span>
+                                {% endif %}
+                            </div>
+                            <div class="text-muted" style="font-size:.78rem">@{{ user.username }}</div>
+                        </div>
+                        {% if user.id != session.user_id %}
+                        <div class="d-flex gap-1 align-items-center">
+                            <form method="POST" action="{{ url_for('change_role', uid=user.id) }}"
+                                  class="d-flex gap-1"
+                                  onsubmit="return confirm('{{ user.name }}님의 권한을 변경하시겠습니까?')">
+                                <select name="role" class="form-select form-select-sm" style="width:85px">
+                                    <option value="user" {{ 'selected' if user.role == 'user' }}>일반</option>
+                                    <option value="admin" {{ 'selected' if user.role == 'admin' }}>관리자</option>
+                                </select>
+                                <button type="submit" class="btn btn-sm {{ 'btn-warning' if user.role == 'user' else 'btn-outline-secondary' }}">
+                                    {{ '관리자 지정' if user.role == 'user' else '권한 해제' }}
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ url_for('delete_user', uid=user.id) }}"
+                                  onsubmit="return confirm('{{ user.name }}님 계정을 삭제하시겠습니까?\n\n해당 사용자의 모든 예약 내역도 함께 삭제됩니다.')">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">
+                                    <i class="bi bi-person-x"></i>
+                                </button>
+                            </form>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 하단 버튼 -->
+<div class="mt-4 d-flex flex-wrap gap-2">
+    <a href="{{ url_for('my_reservations') }}" class="btn btn-outline-primary">
+        <i class="bi bi-list-check me-2"></i>전체 예약 목록
+    </a>
+    <a href="{{ url_for('calendar_view') }}" class="btn btn-outline-secondary">
+        <i class="bi bi-calendar3 me-2"></i>달력으로 보기
+    </a>
+</div>
+
+<!-- 교육장 수정 모달 -->
+<div class="modal fade" id="editRoomModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-pencil-square me-2 text-primary"></i>교육장 수정
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="editRoomForm">
+                <div class="modal-body pt-3">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">교육장 이름 <span class="text-danger">*</span></label>
+                        <input type="text" name="name" id="editName" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">수용 인원</label>
+                        <input type="number" name="capacity" id="editCapacity" class="form-control" min="0">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">설명</label>
+                        <input type="text" name="description" id="editDescription" class="form-control"
+                               placeholder="구비 장비 등">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="bi bi-check-circle me-1"></i>저장
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openEdit(id, name, capacity, description) {
+    document.getElementById('editName').value = name;
+    document.getElementById('editCapacity').value = capacity;
+    document.getElementById('editDescription').value = description;
+    document.getElementById('editRoomForm').action = '/admin/room/edit/' + id;
+    new bootstrap.Modal(document.getElementById('editRoomModal')).show();
+}
+</script>
+{% endblock %}

@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block title %}달력 - 교육장 예약{% endblock %}
+{% block head %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet">
+<style>
+    #calendar-wrap { background: #fff; border-radius: 12px; padding: 1.25rem; box-shadow: 0 1px 6px rgba(0,0,0,.08); }
+    .fc .fc-button-primary { background: #2563eb !important; border-color: #2563eb !important; font-size: .85rem; }
+    .fc .fc-button-primary:not(:disabled).fc-button-active,
+    .fc .fc-button-primary:hover { background: #1d4ed8 !important; border-color: #1d4ed8 !important; }
+    .fc-event { cursor: pointer; font-size: .78rem !important; border-radius: 4px !important; }
+    .fc .fc-toolbar-title { font-size: 1.1rem !important; font-weight: 700; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+    /* Popup */
+    #eventPopup {
+        display: none; position: fixed; z-index: 9999;
+        background: #fff; border-radius: 12px;
+        box-shadow: 0 8px 30px rgba(0,0,0,.18);
+        padding: 1rem 1.1rem; min-width: 230px; max-width: 290px;
+        border: 1px solid #e2e8f0;
+    }
+    #eventPopup .popup-room-badge {
+        display: inline-block; padding: 2px 8px; border-radius: 99px;
+        font-size: .72rem; font-weight: 600; margin-bottom: .5rem;
+    }
+</style>
+{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="page-title mb-0"><i class="bi bi-calendar3 me-2 text-primary"></i>예약 달력</h5>
+    <a href="{{ url_for('reserve') }}" class="btn btn-primary btn-sm px-3">
+        <i class="bi bi-plus-circle me-1"></i>예약하기
+    </a>
+</div>
+
+<!-- Room legend -->
+{% set colors = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#84cc16'] %}
+<div class="card mb-3">
+    <div class="card-body py-2 px-3">
+        <div class="d-flex flex-wrap gap-3 align-items-center">
+            <span class="small text-muted fw-semibold">교육장:</span>
+            {% for room in rooms %}
+            <div class="d-flex align-items-center gap-1">
+                <span class="legend-dot" style="background:{{ colors[loop.index0 % colors|length] }}"></span>
+                <span class="small">{{ room.name }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div id="calendar-wrap">
+    <div id="calendar"></div>
+</div>
+
+<!-- Event detail popup -->
+<div id="eventPopup">
+    <div class="d-flex justify-content-between align-items-start mb-1">
+        <div>
+            <div id="popupRoomBadge" class="popup-room-badge text-white"></div>
+            <div id="popupTitle" class="fw-bold text-dark" style="font-size:.95rem"></div>
+        </div>
+        <button class="btn-close ms-2 flex-shrink-0" onclick="closePopup()" style="font-size:.7rem"></button>
+    </div>
+    <hr class="my-2">
+    <div class="small text-secondary">
+        <div class="mb-1 d-flex align-items-center gap-2">
+            <i class="bi bi-clock text-primary"></i><span id="popupTime"></span>
+        </div>
+        <div class="mb-1 d-flex align-items-center gap-2">
+            <i class="bi bi-person text-primary"></i><span id="popupUser"></span>
+        </div>
+        <div id="popupNoteRow" class="d-none d-flex align-items-start gap-2">
+            <i class="bi bi-chat-text text-primary mt-1"></i><span id="popupNote"></span>
+        </div>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales/ko.min.js"></script>
+<script>
+const popup = document.getElementById('eventPopup');
+
+const calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+    locale: 'ko',
+    initialView: 'dayGridMonth',
+    headerToolbar: {
+        left: 'prev,next today',
+        center: 'title',
+        right: 'dayGridMonth,timeGridWeek,timeGridDay'
+    },
+    slotMinTime: '08:00:00',
+    slotMaxTime: '22:00:00',
+    height: 'auto',
+    nowIndicator: true,
+    dayMaxEvents: 3,
+    businessHours: { daysOfWeek: [1,2,3,4,5], startTime: '09:00', endTime: '18:00' },
+    events: '/api/reservations',
+    eventClick: function(info) {
+        const ep = info.event.extendedProps;
+        const s = info.event.start;
+        const e = info.event.end;
+
+        document.getElementById('popupTitle').textContent = info.event.title;
+        document.getElementById('popupRoomBadge').textContent = ep.room_name;
+        document.getElementById('popupRoomBadge').style.background = info.event.backgroundColor;
+        document.getElementById('popupUser').textContent = ep.user_name;
+
+        const fmt = d => d
+            ? `${d.getFullYear()}.${d.getMonth()+1}.${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`
+            : '';
+        document.getElementById('popupTime').textContent = `${fmt(s)} ~ ${e ? String(e.getHours()).padStart(2,'0')+':'+String(e.getMinutes()).padStart(2,'0') : ''}`;
+
+        const noteRow = document.getElementById('popupNoteRow');
+        if (ep.note) {
+            document.getElementById('popupNote').textContent = ep.note;
+            noteRow.classList.remove('d-none');
+        } else {
+            noteRow.classList.add('d-none');
+        }
+
+        positionPopup(info.jsEvent);
+        popup.style.display = 'block';
+        info.jsEvent.stopPropagation();
+    },
+    moreLinkText: n => `+${n}건 더보기`,
+});
+
+calendar.render();
+
+function positionPopup(evt) {
+    const pw = 290, ph = 180;
+    let x = evt.clientX + 10;
+    let y = evt.clientY + 10;
+    if (x + pw > window.innerWidth) x = evt.clientX - pw - 10;
+    if (y + ph > window.innerHeight) y = evt.clientY - ph - 10;
+    popup.style.left = Math.max(4, x) + 'px';
+    popup.style.top = Math.max(4, y) + 'px';
+}
+
+document.addEventListener('click', function(e) {
+    if (!popup.contains(e.target)) closePopup();
+});
+
+function closePopup() { popup.style.display = 'none'; }
+</script>
+{% endblock %}
