@@ -10,21 +10,20 @@ echo.
 
 cd /d "%~dp0"
 
-REM 이 PC의 IP 주소 표시
-echo  [접속 주소]
-for /f "tokens=2 delims=:" %%a in ('ipconfig ^| findstr /i "IPv4"') do (
-    set IP=%%a
-    setlocal enabledelayedexpansion
-    set IP=!IP: =!
-    echo   http://!IP!:5000
-    endlocal
-)
-echo.
-echo  위 주소를 같은 네트워크의 다른 PC 브라우저에서 열면 됩니다.
-echo  이 창을 닫으면 서버가 종료됩니다.
+echo  [1/2] 서버 시작 중...
+start "Flask Server" /min python app.py
+
+echo  잠시 대기 중...
+timeout /t 3 /nobreak > nul
+
+echo  [2/2] 외부 접속 터널 시작 중...
 echo.
 echo  ----------------------------------------
+echo  아래 주소로 어디서든 접속 가능합니다:
+echo  https://hsworker.com
+echo  ----------------------------------------
+echo.
 
-python app.py
+cloudflared.exe tunnel run edu-reservation
 
 pause

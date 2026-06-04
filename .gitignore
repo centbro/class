@@ -7,3 +7,7 @@ __pycache__/
 .vercel/
 instance/
 .DS_Store
+*.exe
+_autostart.vbs
+_flask_서비스.bat
+_cloudflared_서비스.bat

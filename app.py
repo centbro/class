@@ -92,16 +92,6 @@ def time_fmt(dt):
 def init_db():
     with app.app_context():
         db.create_all()
-        if not User.query.filter_by(username='admin').first():
-            db.session.add(User(
-                username='admin', password=_hash('admin123'),
-                name='관리자', role='admin',
-            ))
-        if not User.query.filter_by(username='psk').first():
-            db.session.add(User(
-                username='psk', password=_hash('psk1234'),
-                name='박선근', role='admin',
-            ))
         if Room.query.count() == 0:
             for name, cap, desc in [
                 ('교육장 A', 30, '프로젝터, 화이트보드, 빔프로젝터 구비'),
@@ -145,7 +135,7 @@ def admin_required(f):
 
 @app.route('/')
 def index():
-    return redirect(url_for('login') if 'user_id' not in session else url_for('calendar_view'))
+    return redirect(url_for('calendar_view'))
 
 
 @app.route('/login', methods=['GET', 'POST'])
@@ -168,38 +158,17 @@ def login():
 @app.route('/logout')
 def logout():
     session.clear()
-    return redirect(url_for('login'))
-
-
-@app.route('/register', methods=['GET', 'POST'])
-def register():
-    if request.method == 'POST':
-        username = request.form.get('username', '').strip()
-        password = request.form.get('password', '')
-        name = request.form.get('name', '').strip()
-        if not all([username, password, name]):
-            flash('모든 항목을 입력해주세요.', 'error')
-        elif len(password) < 4:
-            flash('비밀번호는 4자 이상이어야 합니다.', 'error')
-        elif User.query.filter_by(username=username).first():
-            flash('이미 사용 중인 아이디입니다.', 'error')
-        else:
-            db.session.add(User(username=username, password=_hash(password), name=name))
-            db.session.commit()
-            flash('회원가입이 완료되었습니다.', 'success')
-            return redirect(url_for('login'))
-    return render_template('register.html')
+    return redirect(url_for('calendar_view'))
 
 
 @app.route('/calendar')
-@login_required
 def calendar_view():
     rooms = Room.query.filter_by(active=True).order_by(Room.name).all()
     return render_template('calendar.html', rooms=rooms)
 
 
 @app.route('/reserve', methods=['GET', 'POST'])
-@login_required
+@admin_required
 def reserve():
     rooms = Room.query.filter_by(active=True).order_by(Room.name).all()
 
@@ -216,6 +185,8 @@ def reserve():
             errors.append('모든 필수 항목을 입력해주세요.')
         elif start_hour >= end_hour:
             errors.append('종료 시간은 시작 시간보다 늦어야 합니다.')
+        elif start_hour < '09:00' or end_hour > '18:00':
+            errors.append('예약은 09:00~18:00 사이에만 가능합니다.')
         elif date_val < date.today().isoformat():
             errors.append('과거 날짜로는 예약할 수 없습니다.')
 
@@ -248,12 +219,12 @@ def reserve():
         for e in errors:
             flash(e, 'error')
 
-    hours = [f'{h:02d}:00' for h in range(8, 23)]
+    hours = [f'{h:02d}:{m:02d}' for h in range(9, 19) for m in (0, 30) if not (h == 18 and m == 30)]
     return render_template('reserve.html', rooms=rooms, hours=hours, today=date.today().isoformat())
 
 
 @app.route('/reservations')
-@login_required
+@admin_required
 def my_reservations():
     now = datetime.now()
     q = Reservation.query.options(joinedload(Reservation.room), joinedload(Reservation.user))
@@ -266,7 +237,7 @@ def my_reservations():
 
 
 @app.route('/cancel/<int:rid>')
-@login_required
+@admin_required
 def cancel_reservation(rid):
     r = db.session.get(Reservation, rid)
     if r and (session['role'] == 'admin' or r.user_id == session['user_id']):
@@ -275,6 +246,26 @@ def cancel_reservation(rid):
         flash('예약이 취소되었습니다.', 'success')
     elif r:
         flash('권한이 없습니다.', 'error')
+    return redirect(url_for('my_reservations'))
+
+
+@app.route('/reservation/delete/<int:rid>', methods=['POST'])
+@admin_required
+def delete_reservation(rid):
+    r = db.session.get(Reservation, rid)
+    if not r:
+        flash('예약을 찾을 수 없습니다.', 'error')
+        return redirect(url_for('my_reservations'))
+    if session['role'] != 'admin' and r.user_id != session['user_id']:
+        flash('권한이 없습니다.', 'error')
+        return redirect(url_for('my_reservations'))
+    now = datetime.utcnow()
+    if r.start_time >= now and r.status == 'confirmed':
+        flash('예정된 예약은 삭제할 수 없습니다. 먼저 취소해주세요.', 'error')
+        return redirect(url_for('my_reservations'))
+    db.session.delete(r)
+    db.session.commit()
+    flash('예약 내역이 삭제되었습니다.', 'success')
     return redirect(url_for('my_reservations'))
 
 
@@ -391,7 +382,7 @@ def delete_user(uid):
 
 
 @app.route('/batch', methods=['GET', 'POST'])
-@login_required
+@admin_required
 def batch_reserve():
     rooms = Room.query.filter_by(active=True).order_by(Room.name).all()
 
@@ -411,6 +402,8 @@ def batch_reserve():
             errors.append('모든 필수 항목을 입력해주세요.')
         elif start_hour >= end_hour:
             errors.append('종료 시간은 시작 시간보다 늦어야 합니다.')
+        elif start_hour < '09:00' or end_hour > '18:00':
+            errors.append('예약은 09:00~18:00 사이에만 가능합니다.')
         elif not weekdays:
             errors.append('요일을 하나 이상 선택해주세요.')
 
@@ -471,12 +464,11 @@ def batch_reserve():
         for e in errors:
             flash(e, 'error')
 
-    hours = [f'{h:02d}:00' for h in range(8, 23)]
+    hours = [f'{h:02d}:{m:02d}' for h in range(9, 19) for m in (0, 30) if not (h == 18 and m == 30)]
     return render_template('batch_reserve.html', rooms=rooms, hours=hours, today=date.today().isoformat())
 
 
 @app.route('/api/reservations')
-@login_required
 def api_reservations():
     raw_start = request.args.get('start', '')
     raw_end = request.args.get('end', '')
@@ -503,17 +495,18 @@ def api_reservations():
             'room_name': r.room.name,
             'user_name': r.user.name,
             'note': r.note or '',
-            'is_mine': r.user_id == session['user_id'],
+            'is_mine': r.user_id == session.get('user_id'),
         },
     } for r in rows])
 
 
+init_db()
+
 if __name__ == '__main__':
-    init_db()
     print('\n' + '=' * 50)
     print('교육장 예약 관리 시스템')
     print('URL: http://localhost:5000')
-    print('관리자 계정: admin / admin123')
+    print('관리자 계정: sunakapark')
     print('=' * 50 + '\n')
     app.run(
         debug=os.environ.get('FLASK_DEBUG', 'false').lower() == 'true',
